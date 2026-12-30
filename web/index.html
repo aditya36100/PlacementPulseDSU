@@ -2165,7 +2165,7 @@
       function firstUrl(t) {
          const ms = String(t || '').match(/(?:https?:\/\/|www\.)[^\s<>"']+|\b(?:forms\.gle|bit\.ly|tinyurl\.com|lnkd\.in)\/[^\s<>"']+/gi) || [];
          const ok = ms.map(u => u.replace(/[.,;:!?)\]}>*]+$/, '')).map(u => /^https?:\/\//i.test(u) ? u : 'https://' + u)
-            .filter(u => !/^https?:\/\/(www\.)?(t\.me|telegram\.me|chat\.whatsapp\.com|wa\.me)\b/i.test(u));
+            .filter(u => !/^https?:\/\/(www\.)?(t\.me|telegram\.me|chat\.whatsapp\.com|wa\.me)\b/i.test(u) && !/(maps\.app\.goo\.gl|goo\.gl\/maps|google\.[a-z.]+\/maps|maps\.google\.)/i.test(u));
          return ok.find(u => /forms\.gle|docs\.google\.com\/forms|forms\.office\.com/i.test(u)) || ok[0] || '';
       }
       // Updates = new job/internship openings only. Everything else goes to the Offer letters tab.
@@ -2184,6 +2184,23 @@
          if (!/^(intern|full)/i.test(r.position_type || '')) return false;
          return !FOLLOW_UP.some(rx => rx.test(r.raw_message || r.summary || ''));
       }
+      // Reads interview details from the message when they were not saved with it.
+      function fromText(text) {
+         const t = String(text || '').replace(/[*_]/g, '');
+         const get = rx => (rx.exec(t) || [])[1] || '';
+         const d = get(/(?:interview|drive|assessment)\s*date\s*[:\-\u2013]+\s*([^\n]+)/i);
+         let date = null, m;
+         if ((m = /(\d{1,2})(?:st|nd|rd|th)?[\s\-]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,\-]+(20\d\d)/i.exec(d)))
+            date = new Date(+m[3], MO.findIndex(x => x.toLowerCase() === m[2].toLowerCase()), +m[1]);
+         else if ((m = /(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d\d)/.exec(d)))
+            date = new Date(+m[3], m[2] - 1, +m[1]);
+         return {
+            date,
+            time: get(/reporting\s*time\s*[:\-\u2013]+\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?)?)/i).trim(),
+            venue: get(/(?:interview\s*)?venue\s*[:\-\u2013]+\s*([^\n]+)/i).trim(),
+            map: get(/(https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[^\s)>\]]+)/i)
+         };
+      }
       function normalize(r) {
          if (!r || (r.company == null && !r.summary && !r.roles && !r.raw_message)) return null;
          const posted = parseDate(r.date) || parseDate(r.created_at) || new Date();
@@ -2192,6 +2209,7 @@
          const closed = !!dl && dl < NOW, days = dl ? Math.round((midnight(dl) - TODAY0) / DAY) : null;
          const t = String(r.position_type || '').toLowerCase();
          const type = t.startsWith('intern') ? (r.has_ppo ? 'Internship + Placement' : 'Internship') : /full/.test(t) ? 'Full-time' : 'Other';
+         const iv = fromText(r.raw_message);
          const pkg = r.package_lpa == null || r.package_lpa === '' ? null : +r.package_lpa;
          const slug = s.toLowerCase().replace(/[^a-z0-9]/g, '');
          const cg = +r.eligibility_min_cgpa || 0;
@@ -2211,9 +2229,9 @@
             link: r.application_link || firstUrl(r.raw_message),
             msg: r.raw_message || r.summary || '',
             cat: (store.get('pp_tab_v1') || {})[(r.chat_id || '') + ':' + r.message_id] || (isOpening(r) ? 'placement' : 'offer'),
-            iDate: (m => m ? new Date(+m[1], +m[2] - 1, +m[3]) : null)(/^(\d{4})-(\d{2})-(\d{2})/.exec(r.interview_date || '')),
-            iTime: r.reporting_time || '', iVenue: r.interview_venue || '',
-            iMap: /^https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(r.maps_url || '') ? r.maps_url : ''
+            iDate: (m => m ? new Date(+m[1], +m[2] - 1, +m[3]) : null)(/^(\d{4})-(\d{2})-(\d{2})/.exec(r.interview_date || '')) || iv.date,
+            iTime: r.reporting_time || iv.time, iVenue: r.interview_venue || iv.venue,
+            iMap: /^https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(r.maps_url || '') ? r.maps_url : iv.map
          };
       }
 
