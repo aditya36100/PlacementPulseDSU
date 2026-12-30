@@ -942,6 +942,7 @@
 
       .act {
          position: sticky;
+         flex-wrap: wrap;
          bottom: 0;
          display: flex;
          gap: 10px;
@@ -2209,7 +2210,7 @@
             mode: r.location || '', locs: companyCities(s, co, r), modeNote: r.mode || '',
             link: r.application_link || firstUrl(r.raw_message),
             msg: r.raw_message || r.summary || '',
-            cat: isOpening(r) ? 'placement' : 'offer',
+            cat: (store.get('pp_tab_v1') || {})[(r.chat_id || '') + ':' + r.message_id] || (isOpening(r) ? 'placement' : 'offer'),
             iDate: (m => m ? new Date(+m[1], +m[2] - 1, +m[3]) : null)(/^(\d{4})-(\d{2})-(\d{2})/.exec(r.interview_date || '')),
             iTime: r.reporting_time || '', iVenue: r.interview_venue || '',
             iMap: /^https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(r.maps_url || '') ? r.maps_url : ''
@@ -2487,7 +2488,8 @@
             (u.link ? '<section><h4>Application link</h4><div class="app-link"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><div class="app-link-body"><span>Apply here</span><a href="' + esc(u.link) + '" target="_blank" rel="noopener noreferrer">' + esc(u.link) + '</a></div><a href="' + esc(u.link) + '" target="_blank" rel="noopener noreferrer" class="app-link-btn">Open &#x2197;</a></div></section>' : '') +
             '<section><h4>Original message</h4><div class="wa">' + esc(u.msg) + '<small>Forwarded from the placement group</small></div></section></div>' +
             '<div class="act"><button type="button" class="pri' + (sv ? ' on' : '') + '" data-tog="saved" data-id="' + u.id + '">' + (sv ? 'Saved' : 'Save for later') + '</button>' +
-            '<button type="button" class="sec' + (rm ? ' on' : '') + '" data-tog="rem" data-id="' + u.id + '">' + (rm ? 'Reminder set' : 'Remind me a day before') + '</button></div>';
+            '<button type="button" class="sec' + (rm ? ' on' : '') + '" data-tog="rem" data-id="' + u.id + '">' + (rm ? 'Reminder set' : 'Remind me a day before') + '</button>' +
+            '<button type="button" class="sec" data-move="' + u.id + '">' + (u.cat === 'offer' ? 'Move to Updates' : 'Move to Offer letters') + '</button></div>';
          el.scrollTop = keep ? top : 0;
       }
 
@@ -2755,6 +2757,16 @@
          if (x = t.closest('[data-view]')) { S.view = x.dataset.view; S.sel = null; results(); return }
          if (x = t.closest('[data-select]')) { S.sel = x.dataset.select; document.querySelectorAll('.row').forEach(r => r.classList.toggle('sel', r === x)); detail(U.find(u => u.id === S.sel)); $('#app').classList.add('show-d'); return }
          if (t.closest('[data-back]')) { $('#app').classList.remove('show-d'); return }
+         if (x = t.closest('[data-move]')) {
+            const u = U.find(v => v.id === x.dataset.move);
+            u.cat = u.cat === 'offer' ? 'placement' : 'offer';
+            const moves = store.get('pp_tab_v1') || {};
+            moves[u.id] = u.cat;
+            store.set('pp_tab_v1', moves);
+            $('#app').classList.remove('show-d');
+            results();
+            return;
+         }
          if (x = t.closest('[data-tog]')) {
             const k = x.dataset.tog, set = S[k], id = x.dataset.id; set.has(id) ? set.delete(id) : set.add(id); store.set(k === 'saved' ? 'pw_saved_v1' : 'pw_rem_v1', [...set]); if (k === 'rem') { remDone.delete(id); store.set('pw_remdone_v1', [...remDone]); if (set.has(id) && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(checkReminders); else checkReminders(); } detail(U.find(u => u.id === id), true);
             if (S.savedOnly && k === 'saved') results(true); return
