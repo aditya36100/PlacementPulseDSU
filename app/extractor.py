@@ -53,7 +53,12 @@ Respond with a JSON object using exactly this shape:
   "tech_stack": string or null,
   "tech_stack_inferred": boolean,
   "prep_topics": string or null,
-  "summary": string or null
+  "summary": string or null,
+  "category": "placement" or "offer_letter",
+  "interview_date": string ("YYYY-MM-DD") or null,
+  "reporting_time": string or null,
+  "interview_venue": string or null,
+  "offer_made": boolean
 }}
 
 Rules:
@@ -101,6 +106,21 @@ Rules:
 - "prep_topics": for any technical hiring role, list standard preparation areas, comma-separated,
   most important first. Use null for "Other" type or non-technical roles.
 - "summary": a single plain-English sentence a busy student can read in two seconds.
+- "category": use "placement" ONLY when the message announces a new job or internship opening that
+  students can apply or register for, OR gives the job details (pay and eligibility) of a drive, even
+  if it is a schedule update. Use "offer_letter" for everything else: shortlists, interview
+  invites and schedules, assessments, results, reminders, hackathons, general notices, offer letters,
+  final selects and joining formalities.
+- "offer_made": true only when the message is about offers already made (offer letters, final
+  selects, joining dates, onboarding documents); false otherwise.
+- "interview_date": the date of the interview, assessment or drive that students must attend, as
+  YYYY-MM-DD (resolve relative dates using the posted date; a bare day/month means the nearest future
+  occurrence). Null if no date is stated or the message says the date will be shared later. This is
+  separate from "deadline_date".
+- "reporting_time": the time students must report or arrive, as written (for example "08:30 AM").
+  Null if not stated.
+- "interview_venue": the venue name and address as written, on one line. Null if not stated. Do not
+  include the Google Maps link.
 """
 
 
@@ -216,6 +236,35 @@ async def _respect_rate_limit():
 # Main extraction function
 # ---------------------------------------------------------
 
+_MAPS_RX = re.compile(
+    r"https?://(?:maps\.app\.goo\.gl|goo\.gl/maps|(?:www\.)?google\.[a-z.]+/maps|maps\.google\.[a-z.]+)[^\s)>\]]*",
+    re.IGNORECASE,
+)
+
+
+def _postprocess(info, text):
+    """Tidy Gemini's answer: safe category, valid interview date, Maps link taken from the text itself."""
+    from datetime import datetime as _dt
+    if not isinstance(info, dict):
+        return info
+    if info.get("category") not in ("placement", "offer_letter"):
+        info["category"] = "placement"
+    for k in ("interview_date", "reporting_time", "interview_venue"):
+        v = info.get(k)
+        if isinstance(v, str) and v.strip().lower() in ("", "null", "none", "n/a"):
+            info[k] = None
+    d = info.get("interview_date")
+    if d is not None:
+        try:
+            _dt.strptime(str(d)[:10], "%Y-%m-%d")
+            info["interview_date"] = str(d)[:10]
+        except ValueError:
+            info["interview_date"] = None
+    m = _MAPS_RX.search(text or "")
+    info["maps_url"] = m.group(0).rstrip(".,;:!") if m else None
+    return info
+
+
 async def extract_placement_info(text: str, message_date: str = "", api_key: str | None = None) -> dict | None:
     """
     Classify a single Telegram message.
@@ -256,7 +305,7 @@ async def extract_placement_info(text: str, message_date: str = "", api_key: str
                 ),
             )
 
-            return json.loads(response.text)
+            return _postprocess(json.loads(response.text), text)
 
         except Exception as e:
 

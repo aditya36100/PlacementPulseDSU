@@ -145,9 +145,12 @@ async def store_one(chat_id, title, message, gem_key, budget, notify):
             location=info.get("location"), position_type=info.get("type"), has_ppo=info.get("has_ppo"),
             tech_stack=info.get("tech_stack"), tech_stack_inferred=info.get("tech_stack_inferred"),
             prep_topics=info.get("prep_topics"), application_link=find_link(message, text), group_name=title,
+            category=info.get("category"), interview_date=info.get("interview_date"),
+            reporting_time=info.get("reporting_time"), interview_venue=info.get("interview_venue"),
+            maps_url=info.get("maps_url"),
         )
         print("[+] stored a placement")
-        if notify:
+        if notify and not info.get("offer_made"):
             notify_chat(chat_id, title, info.get("company"), info.get("summary"), message.id)
     mark_message_processed(chat_id, message.id)
     return True, used

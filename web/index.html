@@ -1972,6 +1972,19 @@
       #updbar button { padding: 9px 16px; border-radius: 99px; font-size: 14px; font-weight: 600; background: rgba(255, 255, 255, .14); color: #fff }
       #updbar .ugo { background: #fff; color: #13152E }
 
+            /* interview details + offer-letter tabs */
+      .vt { display: flex; gap: 6px; margin: 10px 0 2px; padding: 4px; background: var(--acs); border-radius: 12px }
+      .vt button { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px 10px; border-radius: 9px; font: inherit; font-weight: 600; font-size: 13.5px; color: var(--mut); cursor: pointer }
+      .vt button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(21, 23, 46, .12) }
+      .vt small { margin-left: 4px; font-weight: 600; color: var(--ac) }
+      .pill.iv { background: #EAF2FF; color: #1D4ED8 }
+      .iv-g { display: grid; gap: 10px }
+      .iv-r { display: flex; justify-content: space-between; gap: 16px; align-items: baseline }
+      .iv-r .k { color: var(--mut); font-size: 13px; flex: none }
+      .iv-r b { text-align: right; font-weight: 600; overflow-wrap: anywhere }
+      .iv-map { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--acs); color: var(--ac); font-weight: 600; text-decoration: none }
+      .iv-map svg { width: 16px; height: 16px }
+
       @media(prefers-reduced-motion:reduce) {
          * {
             transition-duration: .01ms !important
@@ -2154,6 +2167,22 @@
             .filter(u => !/^https?:\/\/(www\.)?(t\.me|telegram\.me|chat\.whatsapp\.com|wa\.me)\b/i.test(u));
          return ok.find(u => /forms\.gle|docs\.google\.com\/forms|forms\.office\.com/i.test(u)) || ok[0] || '';
       }
+      // Updates = new job/internship openings only. Everything else goes to the Offer letters tab.
+      const FOLLOW_UP = [
+         /\b(has|have) been (short[\s-]?listed|selected)\b/i,
+         /\binterview (invites?|invitations?|links?|mails?) (has |have )?(been )?(shared|sent)\b/i,
+         /\b(short[\s-]?listed (students|candidates)|list of short[\s-]?listed)\b(?![^.\n]{0,40}\bwill\b)/i,
+         /\b(congratulations|final selects|joining (date|formalities)|rescheduled|postponed|gentle reminder)\b/i
+      ];
+      function isOpening(r) {
+         // Job details (pay + eligibility) keep a message in Updates, unless offers are already out.
+         const m = r.raw_message || r.summary || '';
+         if (/\b(have|has) been selected\b|\bfinal selects\b|\boffer letters? (have |has )?(been )?(released|issued)|\breleased (the )?offer letters?\b|\bcongratulations\b/i.test(m)) return false;
+         if (/\b(ctc|stipend|package|salary|lpa)\b/i.test(m) && /eligib|\bcgpa\b|\bbacklogs?\b|\bbatch\b/i.test(m)) return true;
+         if (r.category === 'offer_letter') return false;
+         if (!/^(intern|full)/i.test(r.position_type || '')) return false;
+         return !FOLLOW_UP.some(rx => rx.test(r.raw_message || r.summary || ''));
+      }
       function normalize(r) {
          if (!r || (r.company == null && !r.summary && !r.roles && !r.raw_message)) return null;
          const posted = parseDate(r.date) || parseDate(r.created_at) || new Date();
@@ -2179,7 +2208,11 @@
             stack: splitList(r.tech_stack), stackInferred: !!r.tech_stack_inferred, prep: splitList(r.prep_topics),
             mode: r.location || '', locs: companyCities(s, co, r), modeNote: r.mode || '',
             link: r.application_link || firstUrl(r.raw_message),
-            msg: r.raw_message || r.summary || ''
+            msg: r.raw_message || r.summary || '',
+            cat: isOpening(r) ? 'placement' : 'offer',
+            iDate: (m => m ? new Date(+m[1], +m[2] - 1, +m[3]) : null)(/^(\d{4})-(\d{2})-(\d{2})/.exec(r.interview_date || '')),
+            iTime: r.reporting_time || '', iVenue: r.interview_venue || '',
+            iMap: /^https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(r.maps_url || '') ? r.maps_url : ''
          };
       }
 
@@ -2279,7 +2312,7 @@
 
       const savedProf = store.get('pw_profile_v1');
       const S = {
-         status: 'loading', grp: 'all', type: 'all', loc: 'all', min: 0, max: 25, q: '', day: 'all', savedOnly: false, onlyElig: false, sel: 1, panel: null, calYear: null, calMonth: null,
+         status: 'loading', view: 'updates', grp: 'all', type: 'all', loc: 'all', min: 0, max: 25, q: '', day: 'all', savedOnly: false, onlyElig: false, sel: 1, panel: null, calYear: null, calMonth: null,
          saved: new Set(), rem: new Set(),
          prof: savedProf ? Object.assign({}, savedProf) : Object.assign({}, DEFAULT_PROFILE)
       };
@@ -2325,6 +2358,7 @@
       function filtered(o) {
          o = o || {}; const q = S.q.trim().toLowerCase(), ps = profSet();
          return U.filter(u => {
+            if ((u.cat === 'offer') !== (S.view === 'offers')) return false;
             if (S.grp !== 'all' && u.grp !== S.grp) return false;
             if (S.type !== 'all' && u.type !== S.type) return false;
             if (S.loc !== 'all' && !u.locs.includes(S.loc)) return false;
@@ -2347,6 +2381,7 @@
             '<button type="button" data-panel="date" data-tip="Filter by date" aria-label="Filter by date">' + I.cal + '</button>' +
             '<button type="button" data-panel="elig" data-tip="Am I eligible?" aria-label="Check my eligibility">' + I.cap + '</button></nav>' +
             '<section class="list"><header class="lh"><h1>PlacementPulse <span class="hr"><small><span data-count>0</span> <span data-word>updates</span></small><span class="mm"><button type="button" class="dots" data-mmtoggle aria-label="More options" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button><div class="mmpop" id="mmpop" role="menu"><button type="button" data-panel="date" data-mm="date">' + I.cal + 'Filter by date</button><button type="button" data-panel="elig" data-mm="elig">' + I.cap + 'Am I eligible?</button><button type="button" data-mm="tg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Telegram</button><button type="button" data-mm="gem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>Gemini key</button><div class="mmsep"></div><button type="button" data-savedonly data-mm="saved">' + I.mark + 'Saved</button></div></span></span></h1>' +
+            '<div class="vt" id="vt"></div>' +
             '<label class="srch">' + I.search + '<input data-f="q" placeholder="Search company, role or skill" aria-label="Search"></label>' +
             '<div class="sg" id="groups"></div><div class="sg" id="types"></div>' +
             '<div class="two"><label class="ctl"><span class="cl">Location</span><span class="slct">' + I.pin + '<select data-f="loc" id="locsel"></select>' + I.chev + '</span></label>' +
@@ -2380,7 +2415,7 @@
          return '<button type="button" class="row' + (u.id === S.sel ? ' sel' : '') + '" data-select="' + u.id + '">' + logo(u) +
             '<div class="rw"><div class="rw-t"><b>' + esc(u.s) + '</b><time>' + ago(u) + '</time></div><div class="rw-r">' + esc(u.role || u.sum || 'Details in the original message') + '</div>' +
             '<div class="rw-l">' + I.pin + '<span>' + esc(u.locs.join(', ') || 'Location not stated') + '</span><i class="sep"></i><span class="tp ' + TYPEC[u.type] + '">' + u.type + '</span></div>' +
-            '<div class="rw-m">' + (u.pkg != null ? '<span class="pill pk">' + lpa(u.pkg) + '</span>' : '') + '<span class="pill b-' + u.b + '">' + leftShort(u) + '</span>' + (e ? ebHTML(e) : '') + '</div></div></button>';
+            '<div class="rw-m">' + (u.pkg != null ? '<span class="pill pk">' + lpa(u.pkg) + '</span>' : '') + (u.iDate ? '<span class="pill iv">Interview ' + esc(fmtD(u.iDate)) + '</span>' : '') + (u.cat === 'offer' && !u.dl ? '' : '<span class="pill b-' + u.b + '">' + leftShort(u) + '</span>') + (e && u.cat !== 'offer' ? ebHTML(e) : '') + '</div></div></button>';
       }
       function results(keep) {
          const rows = $('#rows');
@@ -2391,7 +2426,7 @@
          const L = filtered();
          if (!L.find(u => u.id === S.sel)) S.sel = L.length ? L[0].id : null;
          const st = rows.scrollTop;
-         rows.innerHTML = L.map(rowHTML).join('') || (U.length ? '<div class="none"><p>No updates match these filters.</p><button type="button" data-clear>Clear filters</button></div>' : '<div class="none"><p>No updates yet.</p></div>');
+         rows.innerHTML = L.map(rowHTML).join('') || (S.view === 'offers' && !anyFilter() ? '<div class="none"><p>No offer letters yet.</p></div>' : U.length ? '<div class="none"><p>No updates match these filters.</p><button type="button" data-clear>Clear filters</button></div>' : '<div class="none"><p>No updates yet.</p></div>');
          rows.scrollTop = st;
          renderAF(); detail(L.find(u => u.id === S.sel), keep); sync();
       }
@@ -2427,6 +2462,13 @@
       function chipsSec(title, arr, cls, note) {
          return arr.length ? '<section><h4>' + title + (note ? ' <em>' + note + '</em>' : '') + '</h4><div class="chips' + (cls ? ' ' + cls : '') + '">' + arr.map(s => '<span>' + esc(s) + '</span>').join('') + '</div></section>' : '';
       }
+      function ivHTML(u) {
+         if (!u.iDate && !u.iTime && !u.iVenue && !u.iMap) return '';
+         const r = (k, v) => v ? '<div class="iv-r"><span class="k">' + k + '</span><b>' + v + '</b></div>' : '';
+         return '<section class="iv"><h4>Interview details</h4><div class="iv-g">' +
+            r('Interview on', u.iDate ? esc(fmtD(u.iDate)) : '') + r('Reporting time', esc(u.iTime)) + r('Venue', esc(u.iVenue)) + '</div>' +
+            (u.iMap ? '<a class="iv-map" href="' + esc(u.iMap) + '" target="_blank" rel="noopener noreferrer">' + I.pin + 'Open in Google Maps</a>' : '') + '</section>';
+      }
       function detail(u, keep) {
          const el = $('#detail');
          if (!u) { el.innerHTML = '<div class="none">' + (U.length ? 'Select an update to read it.' : 'Nothing to show yet.') + '</div>'; return }
@@ -2436,9 +2478,9 @@
             '<div class="id">' + logo(u, 'lg') + '<div><span class="tag ' + TYPEC[u.type] + '">' + u.type + '</span><span class="posted">Posted ' + dmy(u.posted) + ', ' + fmtT(u.posted) + '</span></div></div>' +
             '<h2>' + esc(u.co) + '</h2><p class="rl">' + esc(u.role || u.sum) + '</p></div>' +
             '<div class="metrics"><div class="mt"><span class="k">Package</span>' + (u.pkg != null ? '<b class="v big">₹' + num(u.pkg) + '<small>LPA</small></b><span class="s">' + esc(u.pt) + '</span>' : '<b class="v">Not stated</b><span class="s">' + esc(u.pt || 'Check the original message') + '</span>') + '</div>' +
-            '<div class="mt rg">' + ring(u) + '<div><span class="k">Deadline</span>' + dlBlock + '</div></div>' +
+            '<div class="mt rg">' + ring(u) + '<div><span class="k">Apply by</span>' + dlBlock + '</div></div>' +
             '<div class="mt"><span class="k">Location</span><b class="v">' + I.pin + esc(u.locs.join(', ') || 'Not stated') + '</b><span class="s">' + esc(u.mode ? 'Report at: ' + u.mode : (u.modeNote || 'Company location')) + '</span></div></div>' +
-            '<div class="body">' + egHTML(u) +
+            '<div class="body">' + ivHTML(u) + (u.cat === 'offer' ? '' : egHTML(u)) +
             (u.elig.length ? '<section><h4>Eligibility</h4><ul class="ck">' + u.elig.map(e => '<li>' + I.check + '<span>' + esc(e) + '</span></li>').join('') + '</ul></section>' : '') +
             chipsSec('Tech stack', u.stack, '', u.stackInferred ? 'estimated' : '') +
             chipsSec('Suggested prep', u.prep, 'prep', '') +
@@ -2599,7 +2641,14 @@
       }
       function closePanel() { S.panel = null; $('#fly').classList.remove('open'); sync() }
 
+      function renderTabs() {
+         const el = $('#vt'); if (!el) return;
+         const no = U.filter(u => u.cat === 'offer').length, np = U.length - no;
+         el.innerHTML = '<button type="button" data-view="updates" class="' + (S.view === 'updates' ? 'on' : '') + '">Updates <small>' + np + '</small></button>' +
+            '<button type="button" data-view="offers" class="' + (S.view === 'offers' ? 'on' : '') + '">Offer letters <small>' + no + '</small></button>';
+      }
       function sync() {
+         renderTabs();
          document.querySelectorAll('[data-f][data-v]').forEach(b => { const on = String(S[b.dataset.f]) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) });
          document.querySelectorAll('input[data-f],select[data-f]').forEach(el => {
             if (el === document.activeElement && el.type !== 'range') return;
@@ -2609,7 +2658,7 @@
          document.querySelectorAll('[data-min]').forEach(el => el.textContent = S.min ? '₹' + S.min + '+ LPA' : 'Any');
          const n = S.status === 'ok' ? filtered().length : 0;
          document.querySelectorAll('[data-count]').forEach(el => el.textContent = n);
-         document.querySelectorAll('[data-word]').forEach(el => el.textContent = n === 1 ? 'update' : 'updates');
+         document.querySelectorAll('[data-word]').forEach(el => el.textContent = S.view === 'offers' ? (n === 1 ? 'offer letter' : 'offer letters') : (n === 1 ? 'update' : 'updates'));
          $('[data-home]').classList.toggle('on', !anyFilter() && !S.panel);
          $('[data-savedonly]').classList.toggle('on', S.savedOnly);
          const d = $('[data-panel="date"]'), e = $('[data-panel="elig"]');
@@ -2703,6 +2752,7 @@
             results(true);
             return;
          }
+         if (x = t.closest('[data-view]')) { S.view = x.dataset.view; S.sel = null; results(); return }
          if (x = t.closest('[data-select]')) { S.sel = x.dataset.select; document.querySelectorAll('.row').forEach(r => r.classList.toggle('sel', r === x)); detail(U.find(u => u.id === S.sel)); $('#app').classList.add('show-d'); return }
          if (t.closest('[data-back]')) { $('#app').classList.remove('show-d'); return }
          if (x = t.closest('[data-tog]')) {

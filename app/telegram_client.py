@@ -186,6 +186,9 @@ async def _store_if_relevant(chat_id, message_id, date, text, msg=None, notify=F
             prep_topics=info.get("prep_topics"),
             application_link=find_link(msg, text),
             group_name=_GROUP_NAMES.get(str(chat_id), ""),
+            category=info.get("category"), interview_date=info.get("interview_date"),
+            reporting_time=info.get("reporting_time"), interview_venue=info.get("interview_venue"),
+            maps_url=info.get("maps_url"),
         )
 
         print(

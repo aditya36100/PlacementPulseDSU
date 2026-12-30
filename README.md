@@ -667,6 +667,19 @@ If a Telegram session file leaks or an account connection is compromised:
 
 Students should use PlacementPulse responsibly and follow Telegram's Terms of Service when connecting accounts and accessing group messages.
 
+## Message Tabs and 7-Day Expiry
+
+**Updates** shows new job and internship openings, plus messages that give both pay and eligibility details for a drive. Messages announcing released offer letters or selected students are not included.
+
+**Offer letters** shows everything else: offer letters, selection results, and shortlists, interview invites and notices without those job details.
+
+Messages in both tabs expire 7 days after they were posted:
+
+- The app hides them once they are older than 7 days. This limit is set in `web/index.html`.
+- The poller deletes them from the database using `RETENTION_DAYS` (default 7). This happens only when the poller runs.
+
+If you change `RETENTION_DAYS`, change the limit in `web/index.html` too.
+
 ## Known Limitations
 
 | Limitation | Description |
