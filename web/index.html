@@ -2672,7 +2672,7 @@
          const sig = JSON.stringify(rows);
          if (S.status === 'ok' && sig === lastSig && Date.now() - lastRender < 15 * 6e4) return;
          lastSig = sig; lastRender = Date.now(); tick();
-         U = rows.map(normalize).filter(Boolean).sort((a, b) => b.posted - a.posted || b.id - a.id);
+         U = rows.map(normalize).filter(Boolean).filter(u => Date.now() - u.posted < 7 * DAY).sort((a, b) => b.posted - a.posted || b.id - a.id);
          S.status = 'ok'; buildControls(); results(true);
       }
       async function load(first) {
